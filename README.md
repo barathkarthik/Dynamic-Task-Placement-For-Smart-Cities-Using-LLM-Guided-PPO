@@ -29,7 +29,7 @@ During training only, an **LLM coach** reads the city's situation as plain Engli
 | Round-robin | 44.8% | 31.0% | 1.02 J | below 0.5x |
 | Least-loaded | 79.5% | 66.1% | 1.24 J | 0.5x |
 | Greedy | 91.6% | 86.1% | 1.26 J | 1.1x |
-| DQN | 97.9% | 100% | 1.02 J | 2.8x |
+| DQN | 97.9% | 99.97% | 1.02 J | 2.8x |
 | PPO | 96.6% | 99.6% | 0.98 J | 2.4x |
 | **LLM-PPO** | **95.7%** | **99.8%** | **0.96 J** | **2.6x** |
 | LLM-PPO, tuned | 97.3% | 99.9% | 1.00 J | 2.7x |
@@ -38,7 +38,12 @@ During training only, an **LLM coach** reads the city's situation as plain Engli
 - The learning agents send most work to the fog tier, which fixed rules never use.
 - In the busiest test hour (7 June 2012, 5:15 to 6:15 PM), fixed rules finished 38.3% of tasks on time and LLM-PPO finished 93.0%.
 
-The same numbers are in [`results/`](results) as CSV files.
+Notes on the table:
+- "Least-loaded" is called *Greedy min-load* in the code, and "Greedy" is *Greedy earliest-finish*.
+- Energy here is for rush hour. Averages over all four scenarios are in `results/summary_overall.csv`.
+- The last column comes from our stress test (see `figures/stress_test.png`).
+
+The same numbers are in [`results/rush_hour_results.csv`](results/rush_hour_results.csv) and [`results/summary_by_scenario.csv`](results/summary_by_scenario.csv).
 
 ![Tasks on time](figures/on_time_rush_hour.png)
 
@@ -46,18 +51,58 @@ The same numbers are in [`results/`](results) as CSV files.
 
 | Folder | What is inside |
 |---|---|
+| `smartcity/` | The simulator, baselines, LLM coach and PPO agent (code map below) |
+| `scripts/` | Training, evaluation, plots, prototype and LLM checks |
+| `demo/` | **Edge Dispatch**, our web prototype. Open `demo/index.html` in a browser |
+| `results/` | All evaluation results (CSV and JSON), trained models and figures |
 | `posters/` | REL Symposium 2026 poster (A1) and HITA 2026 poster (3 x 2 ft) |
-| `figures/` | All figures used in the posters |
-| `results/` | Main results and task placement shares as CSV |
-| `data/` | METR-LA sensor locations (`graph_sensor_locations.csv`) |
-| `docs/` | Research papers our project builds on (IEEE format, with links) |
+| `figures/` | The figures used in the posters |
+| `data/` | METR-LA sensor locations. The speed file is downloaded by a script |
+| `docs/` | Semester V project report and the research papers we build on |
+
+## How to run (laptop, CPU only)
+
+```bash
+pip install -r requirements.txt
+python scripts/prepare_data.py                         # downloads METR-LA (57 MB) into data/
+python scripts/train.py --method ppo --seed 0          # PPO with our hand-crafted reward (about 3 min)
+python scripts/train.py --method llm_ppo --seed 0      # LLM-PPO with the surrogate evaluator (about 3 min)
+python scripts/evaluate.py --episodes 20               # all methods, 4 scenarios, unseen days (about 30 min)
+python scripts/make_plots.py                           # figures into results/figures/
+python scripts/make_demo.py                            # builds the prototype, then open demo/index.html
+```
+
+Extra experiments:
+
+```bash
+python scripts/train.py --method dqn --seed 0                  # DQN baseline
+python scripts/train.py --method llm_ppo --reward v2 --seed 0  # tuned reward
+bash scripts/eval_all.sh 50                                    # 50 unseen hours per scenario
+python scripts/results_summary.py && python scripts/make_plots.py
+```
+
+To use a real LLM coach instead of the surrogate, install [Ollama](https://ollama.com/download), run `ollama pull llama3.2:3b`, then `python scripts/llm_check.py`.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `smartcity/traffic.py` | Loads METR-LA, groups 207 sensors into 5 zones, builds the 4 scenarios and the train/test split by date |
+| `smartcity/env.py` | **SmartCityEnv** (Gymnasium): queues, network delay, energy model, task types and deadlines |
+| `smartcity/text.py` | Turns the 36-number state into an English description for the LLM |
+| `smartcity/evaluators.py` | The LLM coach (Ollama, 3 prompt styles) and a surrogate evaluator with the same rubric |
+| `smartcity/shaping.py` | Score cache, potential-based reward shaping wrapper and episode logger |
+| `smartcity/baselines.py` | Fixed rules, round-robin, greedy min-load and greedy earliest-finish |
+| `smartcity/agents.py` | PPO and DQN training (Stable-Baselines3) and evaluation |
+
+**Surrogate evaluator:** the large experiment runs used a deterministic evaluator that follows the same scoring rubric as the LLM prompt, because the machine that ran them had no Ollama. `scripts/llm_check.py` measures how closely the real LLM agrees with it.
 
 ## Data
 
 We use **METR-LA**: traffic speed readings from 207 loop detectors on Los Angeles County highways, every 5 minutes, from 1 March 2012 to 27 June 2012 (34,272 time steps). It was released by Li et al. with the DCRNN paper (ICLR 2018).
 
 - `data/graph_sensor_locations.csv` is included here. We group the 207 sensors into 5 city zones (Encino, Studio City, Griffith Park, Silver Lake and Eagle Rock) with k-means on their GPS positions.
-- The speed file `metr-la.h5` (about 57 MB) is not stored here. It is available from the [DCRNN repository](https://github.com/liyaguang/DCRNN). Place it in the `data/` folder.
+- The speed file `metr-la.h5` (about 57 MB) is not stored here. Run `python scripts/prepare_data.py` to download it into `data/`.
 - The first 80% of dates are used for training and the last 20% (unseen days) for all reported results.
 
 ## Method in short

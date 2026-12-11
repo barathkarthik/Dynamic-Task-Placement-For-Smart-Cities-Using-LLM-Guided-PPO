@@ -1,0 +1,158 @@
+{
+ "Static rules": {
+  "accident_alert": {
+   "mean_ms": 495.1407666975901,
+   "median_ms": 164.28438625539212,
+   "met": 0.23570432357043236,
+   "deadline_ms": 50.0
+  },
+  "signal_control": {
+   "mean_ms": 126.65964001444551,
+   "median_ms": 126.13400587019264,
+   "met": 0.3111007462686567,
+   "deadline_ms": 100.0
+  },
+  "video_analytics": {
+   "mean_ms": 183.1379251215289,
+   "median_ms": 178.69826955789998,
+   "met": 1.0,
+   "deadline_ms": 500.0
+  },
+  "daily_report": {
+   "mean_ms": 402.0146640609996,
+   "median_ms": 363.46021078470505,
+   "met": 1.0,
+   "deadline_ms": 5000.0
+  }
+ },
+ "Greedy earliest-finish": {
+  "accident_alert": {
+   "mean_ms": 23.46805951598459,
+   "median_ms": 17.71823086402292,
+   "met": 0.9232914923291492,
+   "deadline_ms": 50.0
+  },
+  "signal_control": {
+   "mean_ms": 37.011878192955756,
+   "median_ms": 31.72507977331069,
+   "met": 0.9813432835820896,
+   "deadline_ms": 100.0
+  },
+  "video_analytics": {
+   "mean_ms": 107.34900798626542,
+   "median_ms": 103.73435889425144,
+   "met": 1.0,
+   "deadline_ms": 500.0
+  },
+  "daily_report": {
+   "mean_ms": 296.79340679782763,
+   "median_ms": 302.8449663172433,
+   "met": 1.0,
+   "deadline_ms": 5000.0
+  }
+ },
+ "PPO (hand-crafted)": {
+  "accident_alert": {
+   "mean_ms": 18.338445862740716,
+   "median_ms": 16.52028363810306,
+   "met": 0.997907949790795,
+   "deadline_ms": 50.0
+  },
+  "signal_control": {
+   "mean_ms": 24.341353839682544,
+   "median_ms": 22.867086631140552,
+   "met": 1.0,
+   "deadline_ms": 100.0
+  },
+  "video_analytics": {
+   "mean_ms": 151.77345024492087,
+   "median_ms": 161.16959741612385,
+   "met": 1.0,
+   "deadline_ms": 500.0
+  },
+  "daily_report": {
+   "mean_ms": 2698.015050853051,
+   "median_ms": 1954.875483679262,
+   "met": 0.8385772913816689,
+   "deadline_ms": 5000.0
+  }
+ },
+ "LLM-PPO (ours)": {
+  "accident_alert": {
+   "mean_ms": 19.075416602864642,
+   "median_ms": 16.832229720046843,
+   "met": 0.999302649930265,
+   "deadline_ms": 50.0
+  },
+  "signal_control": {
+   "mean_ms": 24.595037793294313,
+   "median_ms": 23.40344838463198,
+   "met": 1.0,
+   "deadline_ms": 100.0
+  },
+  "video_analytics": {
+   "mean_ms": 147.65465404221825,
+   "median_ms": 157.18051622135246,
+   "met": 1.0,
+   "deadline_ms": 500.0
+  },
+  "daily_report": {
+   "mean_ms": 3401.653868999159,
+   "median_ms": 2488.9888090925538,
+   "met": 0.7140902872777017,
+   "deadline_ms": 5000.0
+  }
+ },
+ "LLM-PPO \u00b7 tuned reward": {
+  "accident_alert": {
+   "mean_ms": 19.845639178319146,
+   "median_ms": 16.96325737976108,
+   "met": 0.9965132496513249,
+   "deadline_ms": 50.0
+  },
+  "signal_control": {
+   "mean_ms": 26.056898805339035,
+   "median_ms": 23.863862077997624,
+   "met": 1.0,
+   "deadline_ms": 100.0
+  },
+  "video_analytics": {
+   "mean_ms": 138.96237174752653,
+   "median_ms": 157.50012653089348,
+   "met": 1.0,
+   "deadline_ms": 500.0
+  },
+  "daily_report": {
+   "mean_ms": 2100.8081891352376,
+   "median_ms": 729.5518356839596,
+   "met": 0.8768809849521204,
+   "deadline_ms": 5000.0
+  }
+ },
+ "DQN": {
+  "accident_alert": {
+   "mean_ms": 18.04188216526007,
+   "median_ms": 16.569293265942257,
+   "met": 0.99860529986053,
+   "deadline_ms": 50.0
+  },
+  "signal_control": {
+   "mean_ms": 23.84788782729486,
+   "median_ms": 22.867086631140552,
+   "met": 1.0,
+   "deadline_ms": 100.0
+  },
+  "video_analytics": {
+   "mean_ms": 156.43001018387776,
+   "median_ms": 168.29668451471818,
+   "met": 1.0,
+   "deadline_ms": 500.0
+  },
+  "daily_report": {
+   "mean_ms": 1657.1988032834815,
+   "median_ms": 836.4472715943377,
+   "met": 0.9398084815321477,
+   "deadline_ms": 5000.0
+  }
+ }
+}

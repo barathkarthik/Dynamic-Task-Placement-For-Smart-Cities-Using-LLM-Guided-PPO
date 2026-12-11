@@ -1,0 +1,754 @@
+<title>Edge Dispatch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&family=Overpass:wght@800&display=swap">
+<style>
+/* Layout: map-first. Left side panel (header, hour picker, live summary, schedulers, servers, events); the map fills the rest with
+   floating controls like a maps app; Results and How it works open in the same stage. On phones: header, map, then panel content. */
+:root {
+  --bg: #ffffff; --panel: #ffffff; --panel-2: #f1f3f4; --ink: #202124; --ink2: #5f6368; --ink3: #80868b; --rule: #e3e5e8;
+  --accent: #1a73e8; --accent-soft: #e8f0fe; --warn: #b06000; --bad: #d93025; --good: #188038;
+  --land: #f2efe9; --water: #aad3ef; --park: #cde6c2; --hood: #e2ddd3; --road: #fcd68a; --road-casing: #eab64f;
+  --t0: #1e9e5a; --t1: #f9a33a; --t2: #e8453c; --t3: #8f1a14; --label: #3c4043; --halo: #ffffff; --zone: #1a73e8;
+  --badge-bg: #fef7e0; --badge-ink: #8a5300;
+  --shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15);
+  --ui: "Roboto", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --mono: "Roboto Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #202124; --panel: #202124; --panel-2: #2d2e31; --ink: #e8eaed; --ink2: #bdc1c6; --ink3: #9aa0a6; --rule: #3c4043;
+  --accent: #8ab4f8; --accent-soft: #2a3a55; --warn: #fdd663; --bad: #f28b82; --good: #81c995;
+  --land: #242f3e; --water: #17263c; --park: #263c3f; --hood: #2f3b4b; --road: #746855; --road-casing: #4f4637;
+  --t0: #34a853; --t1: #f6ad3b; --t2: #ea4335; --t3: #b3261e; --label: #d5d9de; --halo: #242f3e; --zone: #8ab4f8;
+  --badge-bg: #4a3b14; --badge-ink: #fdd663;
+  --shadow: 0 1px 3px rgba(0,0,0,.5), 0 4px 8px 3px rgba(0,0,0,.25); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #202124; --panel: #202124; --panel-2: #2d2e31; --ink: #e8eaed; --ink2: #bdc1c6; --ink3: #9aa0a6; --rule: #3c4043;
+  --accent: #8ab4f8; --accent-soft: #2a3a55; --warn: #fdd663; --bad: #f28b82; --good: #81c995;
+  --land: #242f3e; --water: #17263c; --park: #263c3f; --hood: #2f3b4b; --road: #746855; --road-casing: #4f4637;
+  --t0: #34a853; --t1: #f6ad3b; --t2: #ea4335; --t3: #b3261e; --label: #d5d9de; --halo: #242f3e; --zone: #8ab4f8;
+  --badge-bg: #4a3b14; --badge-ink: #fdd663;
+  --shadow: 0 1px 3px rgba(0,0,0,.5), 0 4px 8px 3px rgba(0,0,0,.25); color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; background: var(--bg) }
+body { margin: 0; color: var(--ink); font: 14px/1.43 var(--ui) }
+button, select, input { font: inherit; color: inherit }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.app { height: 100%; display: grid; grid-template-columns: 408px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "head stage" "body stage" }
+
+/* side panel */
+.phead { grid-area: head; background: var(--panel); border-right: 1px solid var(--rule); padding: 14px 20px 0; padding-left: max(20px, env(safe-area-inset-left, 0px)); z-index: 3; box-shadow: 0 1px 0 var(--rule) }
+.brand { display: flex; align-items: center; gap: 10px }
+.brand svg { width: 30px; height: 30px; flex: none }
+.brand b { font-size: 18px; font-weight: 500; letter-spacing: -.01em }
+.brand span { color: var(--ink2); font-size: 13px; display: block; line-height: 1.2 }
+.tabs { display: flex; gap: 4px; margin-top: 10px }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 12px 9px; font-weight: 500; color: var(--ink2); cursor: pointer; font-size: 14px }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent) }
+.pbody { grid-area: body; background: var(--panel); border-right: 1px solid var(--rule); overflow-y: auto; min-height: 0; padding-left: env(safe-area-inset-left, 0px) }
+.sec { padding: 16px 20px; border-bottom: 1px solid var(--rule) }
+.search { display: flex; align-items: center; gap: 10px; background: var(--panel); border-radius: 24px; box-shadow: var(--shadow); padding: 4px 6px 4px 16px }
+.search svg { width: 18px; height: 18px; flex: none; color: var(--ink2) }
+.search select { flex: 1; min-width: 0; border: 0; background: none; padding: 10px 4px; font-size: 15px; cursor: pointer; appearance: none; -webkit-appearance: none }
+.search .chev { width: 20px; height: 20px; color: var(--ink2); margin-right: 6px }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; scrollbar-width: none }
+.chips::-webkit-scrollbar { display: none }
+.chips button { flex: none; border: 1px solid var(--rule); background: var(--panel); border-radius: 16px; padding: 6px 12px; font-size: 13px; font-weight: 500; color: var(--ink2); cursor: pointer; white-space: nowrap }
+.chips button:hover { background: var(--panel-2) }
+.chips button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent }
+.now .t { font-size: 28px; font-weight: 400; letter-spacing: -.01em }
+.now .t small { font-size: 14px; color: var(--ink2); margin-left: 8px }
+.now p { margin: 6px 0 0; color: var(--ink2); font-size: 14px; line-height: 1.5 }
+.now p b { color: var(--ink); font-weight: 500 }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin-top: 14px }
+.kpi b { display: block; font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.15 }
+.kpi span { color: var(--ink2); font-size: 12.5px }
+.kpi.hl b { color: var(--accent) }
+h3 { margin: 0 0 10px; font-size: 15px; font-weight: 500; display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+h3 span { font-size: 12.5px; color: var(--ink3); font-weight: 400 }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); border-radius: 18px; overflow: hidden; margin-bottom: 10px }
+.seg button { border: 0; border-left: 1px solid var(--rule); background: none; padding: 7px 4px; font-size: 13px; font-weight: 500; color: var(--ink2); cursor: pointer }
+.seg button:first-child { border-left: 0 }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent) }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
+.cmp td, .cmp th { padding: 7px 6px; text-align: right; font-size: 13px; border-top: 1px solid var(--rule) }
+.cmp th { font-weight: 500; color: var(--ink2); font-size: 12px; border-top: 0 }
+.cmp td:first-child, .cmp th:first-child { text-align: left; color: var(--ink2); padding-left: 0 }
+.cmp .sel { background: var(--accent-soft) }
+.cmp .best { font-weight: 700 }
+.srvlist { display: grid }
+.srow { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 6px; border-radius: 8px; cursor: pointer; border: 0; background: none; text-align: left; width: 100% }
+.srow:hover { background: var(--panel-2) }
+.srow[aria-pressed="true"] { background: var(--accent-soft) }
+.srow .ic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; border: 2.5px solid; background: var(--panel) }
+.srow .nm { font-weight: 500; font-size: 13.5px }
+.srow .meta { color: var(--ink2); font-size: 12px }
+.srow .val { font: 500 13px var(--mono); text-align: right }
+.srow .val small { display: block; color: var(--ink3); font: 400 11.5px var(--mono) }
+.detail { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px }
+.detail .top { display: flex; justify-content: space-between; align-items: start; gap: 8px }
+.detail b { font-size: 15px; font-weight: 500 }
+.detail .x { border: 0; background: none; cursor: pointer; color: var(--ink2); font-size: 20px; line-height: 1; padding: 2px 6px }
+.detail p { margin: 2px 0 8px; color: var(--ink2); font-size: 12.5px }
+.detail svg { width: 100%; height: 56px; display: block }
+.detail .ax { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink3) }
+.ev { list-style: none; margin: 0; padding: 0 }
+.ev li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); font-size: 13px; line-height: 1.45 }
+.ev li:first-child { border-top: 0 }
+.ev .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px }
+.ev .when { color: var(--ink3); font-size: 12px; display: block }
+.ev b { font-weight: 500 }
+.empty { color: var(--ink3); font-size: 13px }
+.foot { padding: 14px 20px 22px; color: var(--ink3); font-size: 11.5px; line-height: 1.5 }
+
+/* stage + map */
+.stage { grid-area: stage; position: relative; min-height: 0; min-width: 0 }
+.mapwrap { position: absolute; inset: 0; overflow: hidden; background: var(--land); touch-action: none }
+.mapwrap > svg, .mapwrap > canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.mapwrap > canvas { pointer-events: none }
+.mapwrap.grabbing { cursor: grabbing }
+.fl { position: absolute; background: var(--panel); border-radius: 8px; box-shadow: var(--shadow) }
+.status { top: 12px; left: 50%; transform: translateX(-50%); border-radius: 18px; padding: 6px 6px 6px 8px; display: flex; align-items: center; gap: 10px; font-size: 13px; white-space: nowrap; max-width: calc(100% - 24px) }
+.status .badge { background: var(--badge-bg); color: var(--badge-ink); font-size: 11px; font-weight: 700; letter-spacing: .05em; padding: 3px 8px; border-radius: 12px }
+.status .tt { font-weight: 500 }
+.status .dt { color: var(--ink2); font-size: 12.5px }
+.status .info { width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--panel-2); cursor: pointer; color: var(--ink2); display: grid; place-items: center }
+.status .info svg { width: 16px; height: 16px }
+.explain { top: 58px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100% - 24px)); padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--ink2) }
+.explain b { color: var(--ink); font-weight: 500 }
+.zoom { right: 12px; bottom: 116px; display: grid; overflow: hidden }
+.zoom button { width: 40px; height: 40px; border: 0; background: var(--panel); cursor: pointer; display: grid; place-items: center; color: var(--ink2) }
+.zoom button + button { border-top: 1px solid var(--rule) }
+.zoom button:hover { background: var(--panel-2); color: var(--ink) }
+.zoom svg { width: 18px; height: 18px }
+.layerbtn { left: 12px; bottom: 116px; width: 72px; height: 72px; border: 2px solid var(--panel); padding: 0; cursor: pointer; overflow: hidden; display: grid; align-content: end; background: linear-gradient(135deg, var(--park) 0 38%, var(--road) 38% 47%, var(--land) 47% 70%, var(--water) 70%) }
+.layerbtn span { background: rgba(0,0,0,.55); color: #fff; font-size: 11.5px; font-weight: 500; padding: 3px 0 4px; text-align: center }
+.layers { left: 92px; bottom: 116px; padding: 10px 12px; display: grid; gap: 2px; min-width: 220px }
+.layers label { display: flex; align-items: center; gap: 10px; padding: 5px 2px; font-size: 13.5px; cursor: pointer }
+.layers input { width: 16px; height: 16px; accent-color: var(--accent) }
+.legend { right: 64px; bottom: 116px; padding: 7px 12px; font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 8px }
+.legend .grad { width: 96px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--t0), var(--t1) 40%, var(--t2) 70%, var(--t3)) }
+.timeline { left: 12px; right: 12px; bottom: 12px; padding: 10px 16px 10px 10px; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; border-radius: 12px }
+.play { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--panel); cursor: pointer; display: grid; place-items: center }
+.play svg { width: 18px; height: 18px }
+.speed { border: 1px solid var(--rule); background: var(--panel); border-radius: 16px; padding: 6px 8px; font-weight: 500; font-size: 13px; cursor: pointer }
+.scrub { display: grid; gap: 2px; min-width: 0 }
+.scrub svg { width: 100%; height: 22px; display: block }
+#scrub { width: 100%; margin: 0; accent-color: var(--accent) }
+.ticks { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink3) }
+.tip { position: absolute; pointer-events: none; background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 11px; font-size: 13px; line-height: 1.45; box-shadow: var(--shadow); max-width: 270px; z-index: 6 }
+.tip b { font-weight: 500 }
+.tip span { color: var(--ink2); font-size: 12.5px }
+.attrib { position: absolute; right: 12px; bottom: 96px; font-size: 10.5px; color: var(--ink3); background: color-mix(in srgb, var(--panel) 75%, transparent); padding: 1px 6px; border-radius: 3px; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+/* documents */
+.doc { position: absolute; inset: 0; overflow-y: auto; background: var(--panel-2) }
+.docin { max-width: 1040px; margin: 0 auto; padding: 28px 24px 56px; display: grid; gap: 18px }
+.doc h1 { font-size: 26px; font-weight: 400; margin: 0; letter-spacing: -.01em; text-wrap: balance }
+.doc .lede { color: var(--ink2); margin: 6px 0 0; max-width: 72ch; line-height: 1.55 }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
+.card { background: var(--panel); border-radius: 12px; padding: 16px; box-shadow: 0 1px 2px rgba(60,64,67,.15); min-width: 0 }
+.card .v { font-size: 30px; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: -.01em }
+.card .l { color: var(--ink); font-size: 13.5px; font-weight: 500 }
+.card .c { color: var(--ink2); font-size: 12.5px; margin-top: 4px }
+.box { background: var(--panel); border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(60,64,67,.15); min-width: 0 }
+.box h2 { font-size: 16px; font-weight: 500; margin: 0 0 4px }
+.box .sub { color: var(--ink2); font-size: 13.5px; margin: 0 0 12px; line-height: 1.55 }
+.tbl { overflow-x: auto }
+.tbl td, .tbl th { padding: 9px 10px; border-top: 1px solid var(--rule); text-align: right; font-size: 13.5px; white-space: nowrap }
+.tbl th { font-weight: 500; color: var(--ink2); font-size: 12.5px; border-top: 0 }
+.tbl td:first-child, .tbl th:first-child { text-align: left; padding-left: 0 }
+.tbl tr.ours td { font-weight: 700 }
+.cellbar { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end }
+.cellbar i { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent) }
+.mix { display: inline-flex; width: 120px; height: 8px; border-radius: 4px; overflow: hidden; vertical-align: 1px }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.ci { display: grid; gap: 10px }
+.cirow { display: grid; grid-template-columns: 220px minmax(0, 1fr) 170px; gap: 14px; align-items: center; font-size: 13.5px }
+.cirow svg { width: 100%; height: 22px; display: block }
+.cirow .r { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink) }
+.cirow .r span { color: var(--ink3) }
+.mc { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 10px 18px; font-size: 14px; line-height: 1.55; margin: 0 }
+.mc dt { color: var(--ink2) }
+.mc dd { margin: 0 }
+.mono { font-family: var(--mono); font-size: 12.5px }
+.note { font-size: 13px; color: var(--ink2); margin: 12px 0 0; line-height: 1.55 }
+
+@media (max-width: 980px) {
+  .app { display: flex; flex-direction: column; height: auto; min-height: 100% }
+  .phead { order: 1; border-right: 0 }
+  .stage { order: 2; height: 64vh; min-height: 460px }
+  .stage.docmode { height: auto; min-height: 0 }
+  .stage.docmode .doc { position: static }
+  .pbody { order: 3; border-right: 0; overflow: visible }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .two { grid-template-columns: 1fr }
+  .cirow { grid-template-columns: 1fr; gap: 4px }
+  .cirow .r { text-align: left }
+}
+@media (max-width: 560px) {
+  .legend, .attrib, .status .dt { display: none }
+  .mc { grid-template-columns: 1fr; gap: 2px 0 } .mc dd { margin-bottom: 10px }
+  .ticks span:nth-child(even) { display: none }
+  .layerbtn { width: 56px; height: 56px }
+  .layers { left: 76px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+/* compare mode, events, shortcuts */
+.maps { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr; gap: 2px; background: var(--rule) }
+.maps.two { grid-template-columns: 1fr 1fr }
+.mapcell { position: relative; overflow: hidden; background: var(--land); touch-action: none; min-width: 0 }
+.mapcell > svg, .mapcell > canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.mapcell > canvas { pointer-events: none }
+.mapcell.grabbing { cursor: grabbing }
+.cellchip { position: absolute; left: 12px; top: 64px; display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 18px; font-size: 13px; z-index: 2 }
+.maps.two .cellchip { display: flex }
+.cellchip select { border: 1px solid var(--rule); background: var(--panel); border-radius: 14px; padding: 4px 6px; font-weight: 500; font-size: 13px; cursor: pointer }
+.cellchip b { font-weight: 500; font-variant-numeric: tabular-nums }
+.cmpbtn { margin-top: 10px; width: 100%; border: 1px solid var(--rule); background: var(--panel); border-radius: 18px; padding: 8px 12px; font-weight: 500; color: var(--accent); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px }
+.cmpbtn:hover { background: var(--accent-soft) }
+.cmpbtn[aria-pressed="true"] { background: var(--accent-soft) }
+.cmpbtn svg { width: 16px; height: 16px }
+.ev li.click { cursor: pointer; border-radius: 6px; margin: 0 -6px; padding-left: 6px; padding-right: 6px }
+.ev li.click:hover { background: var(--panel-2) }
+.ev li.on { background: var(--accent-soft) }
+.ev .go { color: var(--accent); font-size: 12px; font-weight: 500 }
+.hlbar { left: 50%; transform: translateX(-50%); bottom: 112px; padding: 10px 12px 10px 14px; display: flex; gap: 12px; align-items: center; font-size: 13px; max-width: calc(100% - 24px); border-left: 4px solid var(--bad) }
+.hlbar b { font-weight: 500 }
+.hlbar button { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--ink2); padding: 0 4px }
+.kbdbtn { border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; text-decoration: underline }
+.modal { position: absolute; inset: 0; background: rgba(32,33,36,.45); display: grid; place-items: center; z-index: 20; padding: 16px }
+.modal .card { width: min(440px, 100%); padding: 20px 22px; box-shadow: var(--shadow) }
+.modal h2 { font-size: 17px; font-weight: 500; margin: 0 0 12px }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; font-size: 13.5px; align-items: center }
+kbd { font: 500 12px var(--mono); background: var(--panel-2); border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 5px; padding: 2px 7px; white-space: nowrap }
+@media (max-width: 980px) { .maps.two { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr } .cellchip { top: 60px } }
+</style>
+
+<div class="app">
+  <header class="phead">
+    <div class="brand">
+      <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#1a73e8"/><path d="M8 20c4-1 5-9 9.5-10s3.5 3 4.5 4" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/><circle cx="8" cy="20" r="2.6" fill="#fff"/><circle cx="22" cy="14" r="2.6" fill="#fbbc04"/></svg>
+      <div><b>Edge Dispatch</b><span>Los Angeles freeway compute · replay</span></div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" aria-selected="true" data-tab="map">Map</button>
+      <button role="tab" aria-selected="false" data-tab="results">Results</button>
+      <button role="tab" aria-selected="false" data-tab="model">How it works</button>
+    </nav>
+  </header>
+
+  <div class="pbody">
+    <div class="sec">
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <select id="hour" aria-label="Hour to replay"></select>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Quick pick"></div>
+    </div>
+    <div class="sec now">
+      <div class="t" id="nowT">–</div>
+      <p id="nowP"></p>
+      <div class="kpis" id="kpis"></div>
+    </div>
+    <div class="sec">
+      <h3>Compare schedulers <span>same tasks, same traffic</span></h3>
+      <div class="seg" id="seg" role="group" aria-label="Scheduler shown on the map"></div>
+      <table class="cmp" id="cmp"></table>
+      <button class="cmpbtn" id="cmpbtn" type="button" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="5.5" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2.5" width="5.5" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>Compare side by side</span></button>
+    </div>
+    <div class="sec">
+      <h3>Servers <span id="srvfor"></span></h3>
+      <div id="detail"></div>
+      <div class="srvlist" id="srv"></div>
+    </div>
+    <div class="sec">
+      <h3>What happened <span>click one to see it on the map</span></h3>
+      <ul class="ev" id="ev"></ul>
+    </div>
+    <div class="foot"><span id="foot"></span> <button class="kbdbtn" id="kbdbtn" type="button">Keyboard shortcuts</button></div>
+  </div>
+
+  <section class="stage" id="stage">
+    <div class="mapwrap" id="mapwrap">
+      <div class="maps" id="maps"></div>
+      <div class="fl status"><span class="badge">SIMULATION</span><span class="tt" id="stT">–</span><span class="dt" id="stD"></span>
+        <button class="info" id="info" type="button" aria-expanded="false" aria-label="How time works in this replay"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4.5M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+      <div class="fl explain" id="explain" hidden></div>
+      <div class="fl hlbar" id="hl" hidden></div>
+      <button class="fl layerbtn" id="layerbtn" type="button" aria-expanded="false"><span>Layers</span></button>
+      <div class="fl layers" id="layers" hidden></div>
+      <div class="fl legend"><span>Fast</span><span class="grad"></span><span>Slow</span></div>
+      <div class="fl zoom">
+        <button type="button" id="zin" aria-label="Zoom in"><svg viewBox="0 0 18 18"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button type="button" id="zout" aria-label="Zoom out"><svg viewBox="0 0 18 18"><path d="M3 9h12" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button type="button" id="zfit" aria-label="Show the whole area"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="3" fill="currentColor"/><circle cx="9" cy="9" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+      <div class="attrib" id="attrib"></div>
+      <div class="fl timeline">
+        <button class="play" id="play" type="button" aria-label="Play"></button>
+        <select class="speed" id="speed" aria-label="Playback speed"><option value="5">1×</option><option value="12" selected>2×</option><option value="30">5×</option><option value="75">12×</option></select>
+        <div class="scrub">
+          <svg viewBox="0 0 1000 22" preserveAspectRatio="none" aria-hidden="true"><path id="spark"/></svg>
+          <input type="range" id="scrub" min="0" max="599" value="0" aria-label="Position in the hour">
+          <div class="ticks" id="ticks"></div>
+        </div>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="doc" id="doc-results" hidden><div class="docin" id="results"></div></div>
+    <div class="doc" id="doc-model" hidden><div class="docin" id="model"></div></div>
+    <div class="modal" id="kbd" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="kbdh">
+      <h2 id="kbdh">Keyboard shortcuts</h2>
+      <div class="keys">
+        <kbd>Space</kbd><span>Play or pause</span>
+        <kbd>← →</kbd><span>Step one task back or forward (hold Shift for 10)</span>
+        <kbd>1</kbd><span>to <kbd>5</kbd> Switch the replay hour</span>
+        <kbd>S</kbd><span><kbd>G</kbd> <kbd>L</kbd> Show Static rules, Greedy or LLM-PPO</span>
+        <kbd>C</kbd><span>Compare two schedulers side by side</span>
+        <kbd>+ −</kbd><span>Zoom in or out; <kbd>0</kbd> resets the view</span>
+        <kbd>Esc</kbd><span>Close panels and clear the selection</span>
+        <kbd>?</kbd><span>Show this list</span>
+      </div>
+      <p class="note" style="margin-top:16px">Press <kbd>Esc</kbd> or click outside to close.</p>
+    </div></div>
+  </section>
+</div>
+
+<script>
+const M = /*MAP*/null, D = /*DATA*/null, RES = /*RES*/null;
+const N = 600, ZN = "ABCDE";
+const POLS = [{ key: "static", name: "Static rules" }, { key: "greedy", name: "Greedy" }, { key: "llmppo", name: "LLM-PPO" }];
+const PNAME = k => POLS.find(p => p.key === k).name;
+const TTc = ["Accident alert", "Signal control", "Video analytics", "Daily report"];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const PARKS = new Set(["Griffith Park", "Elysian Park", "Hansen Dam", "Sepulveda Basin", "Chatsworth Reservoir"]);
+const ZNAME = M.zone_names, ZC = M.zone_centroids, S = M.sensors;
+const SNAME = s => s < 5 ? `Edge ${ZN[s]}` : s < 7 ? `Fog ${s - 4}` : "Cloud";
+const SDESC = s => s < 5 ? `Edge server for Zone ${ZN[s]} · ${ZNAME[s]}` : s < 7 ? `District fog node for Zones ${[0, 1, 2, 3, 4].filter(z => D.fog_of[z] === s - 5).map(z => ZN[z]).join(", ")}` : "Remote data centre, about 120 ms round trip";
+const FOG = [0, 1].map(f => { const zs = [0, 1, 2, 3, 4].filter(z => D.fog_of[z] === f); return [zs.reduce((a, z) => a + ZC[z][0], 0) / zs.length, Math.min(...zs.map(z => ZC[z][1])) - 62] });
+const nearPlace = S.map(s => M.places.reduce((b, p) => Math.hypot(p.p[0] - s[0], p.p[1] - s[1]) < Math.hypot(b.p[0] - s[0], b.p[1] - s[1]) ? p : b).n);
+const zoneIdx = [0, 1, 2, 3, 4].map(z => S.map((s, q) => s[2] === z ? q : -1).filter(q => q >= 0));
+
+let hourKey = "rush", pol = "llmppo", cmpPol = "greedy", compare = false, i = 330, playing = false, last = 0, acc = 0, selSrv = null, hlEv = null;
+const L_ON = { traffic: true, routes: true, zones: true, hoods: true, sensors: false };
+let T = {}, curCong = null, curMph = null, trafficKey = null;
+const view = { s: 1, x: 0, y: 0, s0: 1 };   // shared by both maps, so they stay in sync
+
+// ---------------- one map view
+const R = 15, CIRC = 2 * Math.PI * R;
+function shield(g, lvl, n) {
+  const w = n.length > 2 ? 30 : 24;
+  if (lvl === "Interstate") { el("path", { d: `M${-w/2} -11 Q0 -15 ${w/2} -11 L${w/2-1} 2 Q${w/2-3} 10 0 14 Q${-w/2+3} 10 ${-w/2+1} 2 Z`, fill: "#1f4aa8", stroke: "#fff", "stroke-width": 1.4 }, g);
+    el("path", { d: `M${-w/2} -11 Q0 -15 ${w/2} -11 L${w/2} -6 L${-w/2} -6 Z`, fill: "#c9312b" }, g) }
+  else if (lvl === "Federal") el("path", { d: `M${-w/2} -11 L${w/2} -11 L${w/2} 1 Q${w/2} 11 0 14 Q${-w/2} 11 ${-w/2} 1 Z`, fill: "#fff", stroke: "#222", "stroke-width": 1.4 }, g);
+  else el("path", { d: `M${-w/2+2} -10 L${w/2-2} -10 Q${w/2+1} -4 ${w/2-2} 2 Q${w/2-4} 9 0 12 Q${-w/2+4} 9 ${-w/2+2} 2 Q${-w/2-1} -4 ${-w/2+2} -10 Z`, fill: "#fff", stroke: "#1e5b3a", "stroke-width": 1.6 }, g);
+  const t = el("text", { y: lvl === "Interstate" ? 7 : 4.5, "text-anchor": "middle", "font-size": n.length > 2 ? 10.5 : 11.5, "font-weight": 800, fill: lvl === "Interstate" ? "#fff" : "#1a1a1a", "font-family": "Overpass, Arial Narrow, sans-serif" }, g);
+  t.textContent = n }
+
+class MapView {
+  constructor(host, polGetter) {
+    this.pol = polGetter; this.packets = [];
+    this.cell = document.createElement("div"); this.cell.className = "mapcell"; host.appendChild(this.cell);
+    this.svg = el("svg", { role: "img", "aria-label": "Map of Los Angeles with freeway traffic, servers and task routes" }, this.cell);
+    this.cv = document.createElement("canvas"); this.cv.setAttribute("aria-hidden", "true"); this.cell.appendChild(this.cv); this.cx = this.cv.getContext("2d");
+    this.chip = document.createElement("div"); this.chip.className = "fl cellchip"; this.cell.appendChild(this.chip);
+    this.water = el("rect", { width: M.W, height: M.H }, this.svg); this.world = el("g", {}, this.svg); this.overlay = el("g", {}, this.svg);
+    const W = this.world;
+    this.land = el("path", { d: M.land }, W);
+    this.gHoods = el("g", {}, W);
+    this.hoods = M.hoods.map(h => { const p = el("path", { d: h.d, "vector-effect": "non-scaling-stroke", "stroke-width": 0.9 }, this.gHoods); p.dataset.n = h.n; p.dataset.park = PARKS.has(h.n) ? 1 : 0; return p });
+    this.gZones = el("g", {}, W);
+    this.zones = M.zone_polys.map(d => el("path", { d, "vector-effect": "non-scaling-stroke", "stroke-width": 1.5, "stroke-dasharray": "6 5" }, this.gZones));
+    const gR = el("g", { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" }, W);
+    this.roadCas = M.roads.map(r => el("path", { d: r.d, "vector-effect": "non-scaling-stroke", "stroke-width": r.major ? 5.5 : 4 }, gR));
+    this.roadIn = M.roads.map(r => el("path", { d: r.d, "vector-effect": "non-scaling-stroke", "stroke-width": r.major ? 3.4 : 2.2 }, gR));
+    const gF = el("g", { "stroke-linecap": "round" }, W);
+    this.fwyCas = M.edges.map(([a, b]) => el("line", { x1: S[a][0], y1: S[a][1], x2: S[b][0], y2: S[b][1], "vector-effect": "non-scaling-stroke", "stroke-width": 7.5 }, gF));
+    this.fwyIn = M.edges.map(([a, b]) => el("line", { x1: S[a][0], y1: S[a][1], x2: S[b][0], y2: S[b][1], "vector-effect": "non-scaling-stroke", "stroke-width": 4.6 }, gF));
+    M.edges.forEach(([a, b], q) => { const l = el("line", { x1: S[a][0], y1: S[a][1], x2: S[b][0], y2: S[b][1], "vector-effect": "non-scaling-stroke", "stroke-width": 16, stroke: "transparent" }, gF); l.dataset.e = q });
+    this.gSens = el("g", {}, W); this.sens = S.map(s => el("circle", { cx: s[0], cy: s[1], r: 1.5 }, this.gSens));
+    const O = this.overlay;
+    this.shields = M.shields.map(s => { const g = el("g", {}, O); shield(g, s.lvl, s.n); return { g, p: s.p } });
+    this.places = M.places.map(p => { const t = el("text", { "text-anchor": "middle", "font-size": p.r === 1 ? 13 : 11.5, "font-weight": p.r === 1 ? 500 : 400, "stroke-width": 3.5, "paint-order": "stroke", "stroke-linejoin": "round" }, O); t.textContent = p.n; return { t, p: p.p, r: p.r } });
+    this.parks = M.hoods.filter(h => PARKS.has(h.n)).map(h => { const t = el("text", { "text-anchor": "middle", "font-size": 11, "font-style": "italic", "stroke-width": 3, "paint-order": "stroke" }, O); t.textContent = h.n; return { t, p: h.c } });
+    this.zlabels = ZC.map((c, z) => { const g = el("g", {}, O); const bg = el("rect", { x: 0, y: -11, height: 22, rx: 11 }, g); const t = el("text", { x: 10, y: 4, "font-size": 12, "font-weight": 500 }, g); t.textContent = `Zone ${ZN[z]} · ${ZNAME[z]}`; return { g, bg, t, p: [c[0], c[1] + 40] } });
+    this.servers = [...Array(8).keys()].map(s => { const g = el("g", { cursor: "pointer" }, O);
+      const halo = el("circle", { r: R + 6 }, g), tr = el("circle", { r: R, fill: "none", "stroke-width": 4 }, g);
+      const arc = el("circle", { r: R, fill: "none", "stroke-width": 4, "stroke-linecap": "round", transform: "rotate(-90)", "stroke-dasharray": `0 ${CIRC}` }, g);
+      const lab = el("text", { y: 4.5, "text-anchor": "middle", "font-size": 12, "font-weight": 700 }, g); lab.textContent = s < 5 ? ZN[s] : s < 7 ? "F" + (s - 4) : "☁";
+      const sub = s >= 5 ? el("text", { y: R + 20, "text-anchor": "middle", "font-size": 11.5, "font-weight": 500, "stroke-width": 3.5, "paint-order": "stroke" }, g) : null;
+      if (sub) sub.textContent = s === 7 ? "Cloud · 120 ms" : `Fog ${s - 4}`;
+      g.addEventListener("click", e => { e.stopPropagation(); selSrv = selSrv === s ? null : s; render() });
+      return { g, halo, tr, arc, lab, sub } });
+    this.bindPointer() }
+  get w() { return this.cell.clientWidth } get h() { return this.cell.clientHeight }
+  W2S(p) { return [p[0] * view.s + view.x, p[1] * view.s + view.y] }
+  cloud() { return [this.w - 50, Math.min(this.h - 200, Math.max(120, this.h * 0.26))] }
+  srv(s) { return s === 7 ? this.cloud() : this.W2S(s < 5 ? ZC[s] : FOG[s - 5]) }
+  size() { const d = window.devicePixelRatio || 1; this.cv.width = Math.round(this.w * d); this.cv.height = Math.round(this.h * d); this.cx.setTransform(d, 0, 0, d, 0, 0) }
+  theme() {
+    this.water.setAttribute("fill", T.water); this.land.setAttribute("fill", T.land);
+    this.hoods.forEach(p => { p.setAttribute("fill", p.dataset.park === "1" ? T.park : T.land); p.setAttribute("stroke", T.hood) });
+    this.zones.forEach(p => { p.setAttribute("fill", T.zone); p.setAttribute("fill-opacity", .05); p.setAttribute("stroke", T.zone); p.setAttribute("stroke-opacity", .5) });
+    this.roadCas.forEach(p => p.setAttribute("stroke", T["road-casing"])); this.roadIn.forEach(p => p.setAttribute("stroke", T.road));
+    this.fwyCas.forEach(l => l.setAttribute("stroke", T.panel)); this.sens.forEach(c => c.setAttribute("fill", T.ink2));
+    const font = css("--ui");
+    this.places.forEach(o => { o.t.setAttribute("fill", T.label); o.t.setAttribute("stroke", T.halo); o.t.setAttribute("font-family", font) });
+    this.parks.forEach(o => { o.t.setAttribute("fill", T.good); o.t.setAttribute("stroke", T.halo); o.t.setAttribute("font-family", font) });
+    this.zlabels.forEach(o => { o.bg.setAttribute("fill", T.panel); o.bg.setAttribute("stroke", T.rule); o.t.setAttribute("fill", T.zone); o.t.setAttribute("font-family", font) });
+    this.servers.forEach(o => { o.halo.setAttribute("fill", T.panel); o.tr.setAttribute("stroke", T.rule); o.lab.setAttribute("fill", T.ink); o.lab.setAttribute("font-family", font);
+      if (o.sub) { o.sub.setAttribute("fill", T.ink2); o.sub.setAttribute("stroke", T.halo); o.sub.setAttribute("font-family", font) } }) }
+  layers() { this.gHoods.style.display = L_ON.hoods ? "" : "none"; this.gZones.style.display = L_ON.zones ? "" : "none"; this.gSens.style.display = L_ON.sensors ? "" : "none" }
+  apply() {
+    const tf = `translate(${view.x.toFixed(2)},${view.y.toFixed(2)}) scale(${view.s.toFixed(4)})`;
+    this.world.setAttribute("transform", tf); this.water.setAttribute("transform", tf);
+    this.sens.forEach(c => c.setAttribute("r", (2.2 * view.s0 / view.s).toFixed(3)));
+    const z = view.s / view.s0, w = this.w;
+    this.shields.forEach(o => { const [x, y] = this.W2S(o.p); o.g.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`) });
+    const marks = [...Array(8).keys()].map(s => [...this.srv(s), 62, 26]).concat(L_ON.zones ? ZC.map(c => [...this.W2S([c[0], c[1] + 40]), 110, 22]) : []);
+    const show = (x, y, need) => need && !marks.some(m => Math.abs(m[0] - x) < m[2] && Math.abs(m[1] - y) < m[3]) && x > 10 && x < w - 10;
+    this.places.forEach(o => { const [x, y] = this.W2S(o.p); o.t.setAttribute("x", x.toFixed(1)); o.t.setAttribute("y", y.toFixed(1)); o.t.style.display = show(x, y, o.r === 1 || z > 1.5) ? "" : "none" });
+    this.parks.forEach(o => { const [x, y] = this.W2S(o.p); o.t.setAttribute("x", x.toFixed(1)); o.t.setAttribute("y", y.toFixed(1)); o.t.style.display = show(x, y, z > 1.3 && L_ON.hoods) ? "" : "none" });
+    this.zlabels.forEach(o => { const [x, y] = this.W2S(o.p); const tw = (o.t.getComputedTextLength ? o.t.getComputedTextLength() : 120) + 20; o.bg.setAttribute("width", tw);
+      o.g.setAttribute("transform", `translate(${(x - tw / 2).toFixed(1)},${y.toFixed(1)})`); o.g.style.display = L_ON.zones ? "" : "none" });
+    this.servers.forEach((o, s) => { const [x, y] = this.srv(s); o.g.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`) });
+    this.draw(performance.now()) }
+  render(j) {
+    const sc = D.scenarios[hourKey], d = sc.policies[this.pol()];
+    if (this.tkey !== trafficKey) { this.tkey = trafficKey; M.edges.forEach(([a, b], q) => this.fwyIn[q].setAttribute("stroke", L_ON.traffic ? congCol((curCong[a] + curCong[b]) / 2) : T.road)) }
+    const L = d.load[j];
+    this.servers.forEach((o, s) => { o.arc.setAttribute("stroke-dasharray", `${(L[s] / 100 * CIRC).toFixed(1)} ${CIRC}`); o.arc.setAttribute("stroke", loadCol(L[s]));
+      o.halo.setAttribute("stroke", selSrv === s ? T.accent : T.rule); o.halo.setAttribute("stroke-width", selSrv === s ? 2.5 : 1) });
+    const c = CUM[hourKey][this.pol()][j];
+    this.chip.innerHTML = `<select aria-label="Scheduler on this map">${POLS.map(p => `<option value="${p.key}" ${p.key === this.pol() ? "selected" : ""}>${p.name}</option>`).join("")}</select><b>${(c.met * 100).toFixed(1)}%</b><span style="color:var(--ink2)">on time</span>`;
+    this.chip.querySelector("select").onchange = e => this.setPol(e.target.value);
+    this.draw(performance.now()) }
+  spawn(q) { const sc = D.scenarios[hourKey], d = sc.policies[this.pol()]; this.packets.push({ a: ZC[sc.origin[q]], s: d.action[q], t: performance.now(), u: sc.type[q] <= 1, miss: !d.met[q] }); if (this.packets.length > 80) this.packets.shift() }
+  draw(now) {
+    const cx = this.cx; cx.clearRect(0, 0, this.w, this.h); if (!T.ink) return;
+    const sc = D.scenarios[hourKey], d = sc.policies[this.pol()], j = Math.min(i, N - 1), life = Math.max(320, Math.min(1200, 9000 / +$("speed").value));
+    const bend = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.2];
+    const route = (q, w, col, alpha) => { const a = this.W2S(ZC[sc.origin[q]]), b = this.srv(d.action[q]), m = bend(a, b);
+      cx.globalAlpha = alpha; cx.strokeStyle = col; cx.lineWidth = w; cx.beginPath(); cx.moveTo(a[0], a[1]); cx.quadraticCurveTo(m[0], m[1], b[0], b[1]); cx.stroke(); return [a, b] };
+    if (L_ON.routes) for (let q = j, n = 0; q >= 0 && n < 18; q--, n++) route(q, 1.5, !d.met[q] ? T.bad : sc.type[q] <= 1 ? T.accent : T.ink3, .5 * (1 - n / 18));
+    if (hlEv && hlEv.view === this.pol()) {   // highlighted event: thick route + pulsing rings
+      const pulse = .5 + .5 * Math.sin(now / 220); const [a, b] = route(hlEv.j, 4, T.bad, .9);
+      cx.globalAlpha = 1; cx.fillStyle = T.bad; cx.beginPath(); cx.arc(a[0], a[1], 6, 0, 7); cx.fill();
+      cx.strokeStyle = T.bad; cx.lineWidth = 2.5; cx.globalAlpha = .4 + .5 * pulse; cx.beginPath(); cx.arc(b[0], b[1], R + 8 + pulse * 6, 0, 7); cx.stroke() }
+    cx.globalAlpha = 1; this.packets = this.packets.filter(p => now - p.t < life + 600);
+    for (const p of this.packets) { const a = this.W2S(p.a), b = this.srv(p.s), m = bend(a, b), t = Math.min(1, (now - p.t) / life), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const x = (1 - e) ** 2 * a[0] + 2 * (1 - e) * e * m[0] + e * e * b[0], y = (1 - e) ** 2 * a[1] + 2 * (1 - e) * e * m[1] + e * e * b[1];
+      if (t < 1) { cx.beginPath(); cx.arc(x, y, 4.5, 0, 7); cx.fillStyle = p.u ? T.accent : T.panel; cx.fill(); cx.lineWidth = 1.6; cx.strokeStyle = p.u ? T.panel : T.ink2; cx.stroke() }
+      else if (p.miss) { const f = (now - p.t - life) / 600; cx.globalAlpha = Math.max(0, 1 - f); cx.strokeStyle = T.bad; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(b[0], b[1], R + 7 + f * 18, 0, 7); cx.stroke(); cx.globalAlpha = 1 } } }
+  setPol(k) { if (this === views[1]) pol = k; else cmpPol = k; this.packets = []; render() }
+  bindPointer() {
+    const c = this.cell; let drag = null, moved = 0; this.moved = () => moved;
+    c.addEventListener("wheel", e => { if (e.target.closest(".fl")) return; e.preventDefault(); const r = c.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015), this) }, { passive: false });
+    c.addEventListener("pointerdown", e => { if (e.target.closest(".fl")) return; drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, id: e.pointerId }; moved = 0 });
+    c.addEventListener("pointermove", e => { if (drag && drag.id === e.pointerId) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; moved = Math.max(moved, Math.hypot(dx, dy));
+        if (moved > 4) { if (!c.classList.contains("grabbing")) { c.setPointerCapture(e.pointerId); c.classList.add("grabbing") } view.x = drag.vx + dx; view.y = drag.vy + dy; clampView(); applyAll(); $("tip").hidden = true; return } }
+      this.hover(e) });
+    const end = () => { drag = null; c.classList.remove("grabbing") };
+    c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+    c.addEventListener("pointerleave", () => { $("tip").hidden = true });
+    c.addEventListener("dblclick", e => { if (e.target.closest(".fl")) return; const r = c.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, 1.8, this) });
+    c.addEventListener("click", e => { if (moved > 4 || e.target.closest(".fl") || e.target.closest("g[cursor]")) return; if (selSrv !== null || hlEv) { selSrv = null; hlEv = null; render() } }) }
+  hover(e) {
+    const tip = $("tip"), wr = $("mapwrap").getBoundingClientRect(), r = this.cell.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    if (e.target.closest(".fl")) { tip.hidden = true; return }
+    const d = D.scenarios[hourKey].policies[this.pol()], j = Math.min(i, N - 1); let html = null;
+    for (let s = 0; s < 8; s++) { const [x, y] = this.srv(s); if (Math.hypot(px - x, py - y) < R + 7) {
+      html = `<b>${SNAME(s)}</b><br><span>${d.load[j][s]}% busy · ${d.wait[j][s] < 1 ? "no queue" : fmtMs(d.wait[j][s]) + " queue"} · ${TASKS[hourKey][this.pol()][j][s]} tasks so far. Click for its load history.</span>`; break } }
+    const ds = e.target.dataset || {};
+    if (!html && ds.e !== undefined) { const [a, b] = M.edges[+ds.e]; const mph = Math.round((curMph[a] + curMph[b]) / 2), ff = Math.round((D.ff_mph[a] + D.ff_mph[b]) / 2), cg = (curCong[a] + curCong[b]) / 2;
+      html = `<b>Freeway near ${esc(nearPlace[a])}</b><br><span>${mph} mph right now, usually ${ff} mph. Traffic is ${congWord(cg)}.</span>` }
+    if (!html && L_ON.hoods && ds.n) html = `<b>${esc(ds.n)}</b><br><span>${ds.park === "1" ? "Park or open space" : "Los Angeles neighbourhood"}</span>`;
+    if (!html) { tip.hidden = true; return }
+    tip.innerHTML = html; tip.hidden = false; const tw = tip.offsetWidth, th = tip.offsetHeight, ox = r.left - wr.left, oy = r.top - wr.top;
+    tip.style.left = Math.max(8, Math.min(wr.width - tw - 8, ox + px + 14)) + "px"; tip.style.top = Math.max(8, oy + py - th - 12) + "px" }
+}
+const mapsEl = $("maps");
+const views = [new MapView(mapsEl, () => cmpPol), new MapView(mapsEl, () => pol)];
+views[0].cell.hidden = true;
+const active = () => compare ? views : [views[1]];
+
+function fit(reset) {
+  const v = views[1]; if (v.w < 10) return; active().forEach(m => m.size());
+  view.s0 = Math.max(v.w / M.W, v.h / M.H);
+  if (reset || view.s < view.s0) { view.s = view.s0 * 1.05; const c = [M.W * 0.53, M.H * 0.47]; view.x = v.w / 2 - c[0] * view.s; view.y = (v.h - (compare ? 0 : 90)) / 2 - c[1] * view.s + 10 }
+  clampView(); applyAll() }
+function clampView() { const v = views[1]; view.s = Math.min(Math.max(view.s, view.s0), view.s0 * 7); view.x = Math.min(0, Math.max(v.w - M.W * view.s, view.x)); view.y = Math.min(0, Math.max(v.h - M.H * view.s, view.y)) }
+function zoomAt(px, py, f, m) { const ns = Math.min(Math.max(view.s * f, view.s0), view.s0 * 7); view.x = px - (px - view.x) * ns / view.s; view.y = py - (py - view.y) * ns / view.s; view.s = ns; clampView(); applyAll() }
+function applyAll() { active().forEach(m => m.apply()) }
+
+function readTheme() {
+  T = {}; ["ink", "ink2", "ink3", "rule", "panel", "accent", "warn", "bad", "good", "land", "water", "park", "hood", "road", "road-casing", "zone", "t0", "t1", "t2", "t3", "label", "halo"].forEach(k => T[k] = css("--" + k));
+  views.forEach(m => { m.theme(); m.tkey = null }); $("spark").setAttribute("fill", T.rule); applyAll(); render(); if (resultsDrawn) drawResults() }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readTheme);
+new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+// ---------------- per-hour statistics
+const CUM = {}, EVENTS = {}, TASKS = {};
+for (const hk in D.scenarios) { const sc = D.scenarios[hk]; CUM[hk] = {}; EVENTS[hk] = {}; TASKS[hk] = {};
+  for (const p of POLS) { const d = sc.policies[p.key]; const c = [], ev = [], tk = []; let m = 0, um = 0, un = 0, umiss = 0, e = 0, ov = 0;
+    const cnt = new Array(8).fill(0), hot = new Array(8).fill(false), lastEv = new Array(8).fill(-99);
+    for (let j = 0; j < N; j++) { const ty = sc.type[j]; m += d.met[j]; e += d.energy_mj[j]; if (ty <= 1) { un++; um += d.met[j]; if (!d.met[j]) umiss++ } if (d.load[j][d.action[j]] >= 90) ov++; cnt[d.action[j]]++;
+      c.push({ met: m / (j + 1), urg: un ? um / un : 1, umiss, en: e / (j + 1) / 1000, ov: ov / (j + 1) }); tk.push(cnt.slice());
+      if (!d.met[j]) ev.push({ j, kind: "late", ty, o: sc.origin[j], s: d.action[j], lat: d.latency[j] });
+      for (let s = 0; s < 8; s++) { const v = d.load[j][s];
+        if (!hot[s] && v >= 90 && j - lastEv[s] > 30) { ev.push({ j, kind: "over", s }); hot[s] = true; lastEv[s] = j }
+        else if (hot[s] && v < 70 && j - lastEv[s] > 30) { ev.push({ j, kind: "clear", s }); hot[s] = false; lastEv[s] = j } } }
+    CUM[hk][p.key] = c; EVENTS[hk][p.key] = ev; TASKS[hk][p.key] = tk } }
+
+// ---------------- time helpers
+const startMin = () => { const m = D.scenarios[hourKey].when.match(/(\d\d):(\d\d)$/); return +m[1] * 60 + +m[2] };
+const dateOf = hk => D.scenarios[hk || hourKey].when.replace(/ · \d\d:\d\d$/, "").replace(/ 0(\d) /, " $1 ");
+function clock12(min, sec) { min = ((min % 1440) + 1440) % 1440; let h = Math.floor(min / 60); const mm = Math.floor(min % 60), ss = Math.floor(min * 60 % 60); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return `${h}:${String(mm).padStart(2, "0")}${sec ? ":" + String(ss).padStart(2, "0") : ""} ${ap}` }
+const tMin = j => startMin() + j / (N - 1) * 60;
+const fmtMs = v => v >= 1000 ? (v / 1000).toFixed(1) + " s" : Math.round(v) + " ms";
+const congCol = c => c < 15 ? T.t0 : c < 32 ? T.t1 : c < 52 ? T.t2 : T.t3;
+const congWord = c => c < 15 ? "moving freely" : c < 32 ? "slow" : c < 52 ? "heavy" : "jammed";
+const loadCol = v => v >= 90 ? T.bad : v >= 75 ? T.warn : T.good;
+function interpRows(rows, j) { const x = j / (N - 1) * 12, k = Math.min(11, Math.floor(x)), a = x - k; return rows[k].map((v, q) => v + (rows[k + 1][q] - v) * a) }
+
+// ---------------- controls
+const hourSel = $("hour"), HOURS = Object.keys(D.scenarios);
+for (const hk of HOURS) { const sc = D.scenarios[hk], m = sc.when.match(/(\d\d):(\d\d)$/); const o = document.createElement("option"); o.value = hk; o.textContent = `${sc.label} · ${dateOf(hk)}, ${clock12(+m[1] * 60 + +m[2])}`; hourSel.appendChild(o) }
+const chips = HOURS.map(hk => { const b = document.createElement("button"); b.type = "button"; b.textContent = D.scenarios[hk].label.replace(" hour", ""); b.onclick = () => setHourKey(hk); $("chips").appendChild(b); return [hk, b] });
+hourSel.onchange = () => setHourKey(hourSel.value);
+function setHourKey(hk) { hourKey = hk; hourSel.value = hk; i = 0; views.forEach(m => m.packets = []); selSrv = null; hlEv = null; setHour(); if (!playing) toggle(true) }
+const segBtns = POLS.map(p => { const b = document.createElement("button"); b.type = "button"; b.textContent = p.name; b.onclick = () => setMainPol(p.key); $("seg").appendChild(b); return b });
+function setMainPol(k) { pol = k; if (cmpPol === pol) cmpPol = POLS.find(p => p.key !== pol).key; views.forEach(m => m.packets = []); hlEv = null; render() }
+[["traffic", "Live traffic"], ["routes", "Where tasks go"], ["zones", "Zones"], ["hoods", "Neighbourhoods and parks"], ["sensors", "Road sensors"]].forEach(([k, n]) => {
+  const l = document.createElement("label"); l.innerHTML = `<input type="checkbox" ${L_ON[k] ? "checked" : ""}> ${n}`;
+  l.querySelector("input").onchange = e => { L_ON[k] = e.target.checked; trafficKey = null; views.forEach(m => m.layers()); applyAll(); render() }; $("layers").appendChild(l) });
+$("layerbtn").onclick = () => { const h = !$("layers").hidden; $("layers").hidden = h; $("layerbtn").setAttribute("aria-expanded", !h) };
+$("attrib").textContent = M.attribution;
+$("foot").textContent = "Traffic: METR-LA loop detectors, 2012 (Li et al., ICLR 2018). Basemap: Natural Earth. Neighbourhoods: LA Times Mapping L.A. Servers, network delays and energy are simulated.";
+$("info").onclick = () => { const h = !$("explain").hidden; $("explain").hidden = h; $("info").setAttribute("aria-expanded", !h) };
+function setCompare(on) { compare = on; $("cmpbtn").setAttribute("aria-pressed", on); $("cmpbtn").querySelector("span").textContent = on ? "Back to one map" : "Compare side by side";
+  mapsEl.classList.toggle("two", on); views[0].cell.hidden = !on; if (on && cmpPol === pol) cmpPol = POLS.find(p => p.key !== pol).key;
+  views[0].packets = []; requestAnimationFrame(() => { fit(true); trafficKey = null; views.forEach(m => m.tkey = null); render() }) }
+$("cmpbtn").onclick = () => setCompare(!compare);
+$("zin").onclick = () => zoomAt(views[1].w / 2, views[1].h / 2, 1.5); $("zout").onclick = () => zoomAt(views[1].w / 2, views[1].h / 2, 1 / 1.5); $("zfit").onclick = () => fit(true);
+const kbd = $("kbd"); $("kbdbtn").onclick = () => { kbd.hidden = false }; kbd.onclick = e => { if (e.target === kbd) kbd.hidden = true };
+
+function setHour() {
+  const sc = D.scenarios[hourKey];
+  chips.forEach(([hk, b]) => b.setAttribute("aria-pressed", hk === hourKey));
+  $("ticks").innerHTML = [0, 10, 20, 30, 40, 50, 60].map(m => `<span>${clock12(startMin() + m).replace(/ [AP]M$/, "")}</span>`).join("");
+  const pts = sc.sensor_cong.map((r, k) => [k / 12 * 1000, 22 - (r.reduce((a, b) => a + b, 0) / r.length) / 55 * 20]);
+  $("spark").setAttribute("d", "M0 22" + pts.map(p => `L${p[0].toFixed(1)} ${Math.max(1, p[1]).toFixed(1)}`).join("") + "L1000 22Z");
+  const durS = sc.t_ms[N - 1] / 1000;
+  $("explain").innerHTML = `<b>How time works here.</b> Traffic follows the real hour from ${clock12(startMin())} to ${clock12(startMin() + 60)} on ${dateOf()}. The 600 tasks themselves arrive in a burst of about ${durS.toFixed(1)} seconds of simulated dispatching (roughly ${Math.round(N / durS)} a second) while traffic conditions sweep through the hour, so a queue of a few seconds is a long one.${sc.overlay ? "<br><br><b>Note.</b> " + sc.overlay : ""}`;
+  trafficKey = null; render() }
+
+// ---------------- render (panel + both maps)
+function render() {
+  if (!T.ink) return;
+  const sc = D.scenarios[hourKey], d = sc.policies[pol], j = Math.min(i, N - 1);
+  const tk2 = L_ON.traffic + ":" + hourKey + ":" + Math.round(j / 5);
+  if (tk2 !== trafficKey) { trafficKey = tk2; curCong = interpRows(sc.sensor_cong, j); curMph = interpRows(sc.sensor_mph, j) }
+  active().forEach(m => m.render(j));
+  const L = d.load[j], Wt = d.wait[j];
+  $("stT").textContent = `${clock12(tMin(j))} traffic`;
+  $("stD").textContent = `task ${j + 1} of 600 · ${(sc.t_ms[j] / 1000).toFixed(2)} s into the burst`;
+  const c = CUM[hourKey][pol][j], pname = PNAME(pol);
+  $("nowT").innerHTML = `${clock12(tMin(j))}<small>${dateOf()} · PDT</small>`;
+  const zc = zoneIdx.map(ix => ix.reduce((a, q) => a + curCong[q], 0) / ix.length), zmph = zoneIdx.map(ix => ix.reduce((a, q) => a + curMph[q], 0) / ix.length);
+  const slowest = zc.map((v, z) => [v, z]).filter(x => x[0] >= 25).sort((a, b) => b[0] - a[0]).slice(0, 2);
+  let tr = slowest.length ? `Freeways are slowest around <b>${slowest.map(([v, z]) => `${ZNAME[z]} (${Math.round(zmph[z])} mph)`).join("</b> and <b>")}</b>.` : `Freeways are <b>moving freely</b>, averaging ${Math.round(zmph.reduce((a, b) => a + b, 0) / 5)} mph.`;
+  if (sc.overlay) tr += " A stadium crowd is surging in Zone C.";
+  const worst = Wt.slice(0, 7).indexOf(Math.max(...Wt.slice(0, 7)));
+  let sp = c.umiss === 0 ? `${pname} has kept <b>every urgent task on time</b> so far.` : `${pname} has let <b>${c.umiss} urgent task${c.umiss > 1 ? "s" : ""}</b> run late so far.`;
+  if (Wt[worst] > 800) sp += ` ${SNAME(worst)} has a ${fmtMs(Wt[worst])} queue.`;
+  $("nowP").innerHTML = tr + " " + sp;
+  $("kpis").innerHTML = [["On time", (c.met * 100).toFixed(1) + "%", 1], ["Urgent tasks on time", (c.urg * 100).toFixed(1) + "%"], ["Energy per task", c.en.toFixed(2) + " J"], ["Tasks handled", `${j + 1} of 600`]]
+    .map(([l, v, h]) => `<div class="kpi${h ? " hl" : ""}"><b>${v}</b><span>${l}</span></div>`).join("");
+  segBtns.forEach((b, k) => b.setAttribute("aria-pressed", POLS[k].key === pol));
+  const rows = [["On time", "met", v => (v * 100).toFixed(1) + "%", 1], ["Urgent on time", "urg", v => (v * 100).toFixed(1) + "%", 1], ["Energy per task", "en", v => v.toFixed(2) + " J", -1], ["Sent to a busy server", "ov", v => (v * 100).toFixed(0) + "%", -1]];
+  $("cmp").innerHTML = `<tr><th></th>${POLS.map(p => `<th class="${p.key === pol ? "sel" : ""}">${p.name}</th>`).join("")}</tr>` + rows.map(([n, k, f, dir]) => {
+    const vals = POLS.map(p => CUM[hourKey][p.key][j][k]), best = f(dir > 0 ? Math.max(...vals) : Math.min(...vals));
+    return `<tr><td>${n}</td>${POLS.map((p, q) => `<td class="${p.key === pol ? "sel " : ""}${f(vals[q]) === best ? "best" : ""}">${f(vals[q])}</td>`).join("")}</tr>` }).join("");
+  $("srvfor").textContent = `as run by ${pname}`;
+  const tk = TASKS[hourKey][pol][j];
+  $("srv").innerHTML = D.servers.map((n, s) => `<button type="button" class="srow" data-s="${s}" aria-pressed="${selSrv === s}">
+    <span class="ic" style="border-color:${loadCol(L[s])}">${s < 5 ? ZN[s] : s < 7 ? "F" + (s - 4) : "☁"}</span>
+    <span><span class="nm">${SNAME(s)}</span><br><span class="meta">${s < 5 ? "Zone " + ZN[s] + " · " + ZNAME[s] : s < 7 ? "District fog node" : "Data centre"} · ${tk[s]} tasks</span></span>
+    <span class="val">${L[s]}%<small>${Wt[s] >= 9999 ? "10 s+ queue" : Wt[s] < 1 ? "no queue" : fmtMs(Wt[s]) + " queue"}</small></span></button>`).join("");
+  $("srv").querySelectorAll(".srow").forEach(b => b.onclick = () => { const s = +b.dataset.s; selSrv = selSrv === s ? null : s; render() });
+  if (selSrv !== null) { const s = selSrv, hist = d.load.map(r => r[s]);
+    const path = hist.map((v, q) => `${q ? "L" : "M"}${(q / (N - 1) * 300).toFixed(1)} ${(54 - v / 100 * 50).toFixed(1)}`).join(""), xj = (j / (N - 1) * 300).toFixed(1);
+    $("detail").innerHTML = `<div class="detail"><div class="top"><div><b>${SNAME(s)}</b><p>${SDESC(s)}</p></div><button class="x" type="button" aria-label="Close" id="dx">×</button></div>
+      <svg viewBox="0 0 300 56" preserveAspectRatio="none" role="img" aria-label="Load of ${SNAME(s)} through the hour"><line x1="0" x2="300" y1="9" y2="9" stroke="${T.bad}" stroke-dasharray="3 3" stroke-width="1" vector-effect="non-scaling-stroke"/><path d="${path}L300 56L0 56Z" fill="${T.accent}" fill-opacity=".15"/><path d="${path}" fill="none" stroke="${T.accent}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><line x1="${xj}" x2="${xj}" y1="0" y2="56" stroke="${T.ink}" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="ax"><span>${clock12(startMin())}</span><span>load through the hour · dashed = 90%</span><span>${clock12(startMin() + 60)}</span></div></div>`;
+    $("dx").onclick = () => { selSrv = null; render() } } else $("detail").innerHTML = "";
+  const evs = EVENTS[hourKey][pol].filter(e => e.j <= j).slice(window.innerWidth < 700 ? -8 : -25).reverse();
+  $("ev").innerHTML = evs.length ? evs.map((e, k) => { const t = `<span class="when">${clock12(tMin(e.j), true)}</span>`, on = hlEv && hlEv.j === e.j && hlEv.view === pol ? " on" : "";
+    if (e.kind === "late") return `<li class="click${on}" data-j="${e.j}" tabindex="0"><span class="dot" style="background:${T.bad}"></span><span>${t}<b>${TTc[e.ty]}</b> from Zone ${ZN[e.o]} ran late on ${SNAME(e.s)}: ${fmtMs(e.lat)} against a ${fmtMs(D.tasks[e.ty].deadline)} deadline. <span class="go">Show on map</span></span></li>`;
+    if (e.kind === "over") return `<li><span class="dot" style="background:${T.warn}"></span><span>${t}<b>${SNAME(e.s)}</b> is running above 90% load.</span></li>`;
+    return `<li><span class="dot" style="background:${T.good}"></span><span>${t}<b>${SNAME(e.s)}</b> has recovered and is below 70%.</span></li>` }).join("")
+    : `<li class="empty">Nothing to report yet. Every task so far finished on time.</li>`;
+  $("ev").querySelectorAll("li.click").forEach(li => { const go = () => showEvent(+li.dataset.j); li.onclick = go; li.onkeydown = e => { if (e.key === "Enter") go() } });
+  // highlight banner
+  if (hlEv) { const e = hlEv, ty = sc.type[e.j], dd = sc.policies[e.view];
+    const why = dd.wait[e.j] ? (dd.wait[e.j][dd.action[e.j]] > 0 ? `${SNAME(dd.action[e.j])} already had a ${fmtMs(dd.wait[e.j][dd.action[e.j]])} queue.` : "") : "";
+    const lat = dd.action[e.j] === 7 ? " The cloud alone is ~120 ms away." : "";
+    $("hl").hidden = false; $("hl").innerHTML = `<span><b>${TTc[ty]}</b> from Zone ${ZN[sc.origin[e.j]]} → ${SNAME(dd.action[e.j])} at ${clock12(tMin(e.j), true)}: took ${fmtMs(dd.latency[e.j])}, deadline ${fmtMs(D.tasks[ty].deadline)}. ${why}${lat}</span><button type="button" aria-label="Close" id="hlx">×</button>`;
+    $("hlx").onclick = () => { hlEv = null; render() } } else $("hl").hidden = true;
+  $("scrub").value = j }
+function showEvent(j) { toggle(false); i = j; hlEv = { j, view: pol }; views.forEach(m => m.packets = []); render() }
+
+// ---------------- loop + transport
+const playBtn = $("play");
+const IP = '<svg viewBox="0 0 18 18"><path d="M5 3v12l10-6z" fill="currentColor"/></svg>', IZ = '<svg viewBox="0 0 18 18"><path d="M4.5 3h3.2v12H4.5zM10.3 3h3.2v12h-3.2z" fill="currentColor"/></svg>';
+function toggle(force) { playing = force === undefined ? !playing : force; if (playing) hlEv = null; if (playing && i >= N - 1) { i = 0; views.forEach(m => m.packets = []) }
+  playBtn.innerHTML = playing ? IZ : IP; playBtn.setAttribute("aria-label", playing ? "Pause" : "Play"); last = performance.now() }
+playBtn.onclick = () => toggle();
+$("scrub").oninput = e => { i = +e.target.value; views.forEach(m => m.packets = []); hlEv = null; render() };
+function step(n) { toggle(false); i = Math.max(0, Math.min(N - 1, i + n)); hlEv = null; render() }
+document.addEventListener("keydown", e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === "Escape") { kbd.hidden = true; $("layers").hidden = true; $("explain").hidden = true; selSrv = null; hlEv = null; render(); return }
+  if (k === "?") { kbd.hidden = !kbd.hidden; return }
+  if ($("mapwrap").hidden) return;
+  if (k === " " && document.activeElement.tagName !== "BUTTON") { e.preventDefault(); toggle() }
+  else if (k === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 10 : 1) }
+  else if (k === "ArrowLeft") { e.preventDefault(); step(e.shiftKey ? -10 : -1) }
+  else if (/^[1-5]$/.test(k) && HOURS[+k - 1]) setHourKey(HOURS[+k - 1])
+  else if (k === "s" || k === "S") setMainPol("static")
+  else if (k === "g" || k === "G") setMainPol("greedy")
+  else if (k === "l" || k === "L") setMainPol("llmppo")
+  else if (k === "c" || k === "C") setCompare(!compare)
+  else if (k === "+" || k === "=") $("zin").click()
+  else if (k === "-" || k === "_") $("zout").click()
+  else if (k === "0") fit(true) });
+function loop(now) { if (playing) { const dt = Math.min(100, now - last); acc += dt * (+$("speed").value) / 1000; let st = false;
+    while (acc >= 1 && i < N - 1) { acc -= 1; i++; active().forEach(m => m.spawn(i)); st = true } if (i >= N - 1) toggle(false); st ? render() : active().forEach(m => m.draw(now)) }
+  else if (hlEv || active().some(m => m.packets.length)) active().forEach(m => m.draw(now));
+  last = now; requestAnimationFrame(loop) }
+
+// ---------------- tabs
+let resultsDrawn = false;
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+  const t = b.dataset.tab; $("mapwrap").hidden = t !== "map"; $("doc-results").hidden = t !== "results"; $("doc-model").hidden = t !== "model";
+  $("stage").classList.toggle("docmode", t !== "map");
+  if (t === "results" && !resultsDrawn) drawResults();
+  if (t === "map") requestAnimationFrame(() => fit(false)); else if (playing) toggle(false) });
+
+// Results
+function drawResults() {
+  resultsDrawn = true;
+  const R2 = RES, ORD = R2.methods, ours = "LLM-PPO (ours)", pct = v => (v * 100).toFixed(1) + "%", o = R2.overall, r = R2.rush, H = R2.n_hours;
+  const nm = m => m.replace(" (ours)", "").replace(" (hand-crafted)", " (plain)").replace("Greedy earliest-finish", "Greedy");
+  const G = "Greedy earliest-finish";
+  const cards = [[pct(o[ours].met), "Tasks on time, all hours", `Static rules manage ${pct(o["Static rules"].met)}`],
+    [pct(r[ours].met), "On time in rush hour", `Static ${pct(r["Static rules"].met)} · Greedy ${pct(r[G].met)}${o.DQN ? " · DQN " + pct(r.DQN.met) : ""}`],
+    [pct(r[ours].urgent_met), "Urgent tasks on time, rush hour", `Greedy ${pct(r[G].urgent_met)} · Static ${pct(r["Static rules"].urgent_met)}`],
+    [o[ours].energy.toFixed(2) + " J", "Energy per task", `${((1 - o[ours].energy / o[G].energy) * 100).toFixed(0)}% less than Greedy${o.DQN ? ", " + ((1 - o[ours].energy / o.DQN.energy) * 100).toFixed(0) + "% less than DQN" : ""}`]];
+  const scn = [["normal", "Midday"], ["rush", "Rush hour"], ["stadium", "Stadium"], ["night", "Night"]];
+  const bar = v => `<span class="cellbar">${pct(v)}<i style="width:${Math.round(v * 56)}px"></i></span>`;
+  const P = k => R2.paired_rush[k];
+  const Q = k => (R2.seed_tests || {})[k];
+  const sig = x => x && (x.lo > 0 || x.hi < 0);
+  const ciRow = (label, x, unit, scale) => { if (!x) return ""; const lo = x.lo * scale, hi = x.hi * scale, mu = x.mean * scale, span = Math.max(Math.abs(lo), Math.abs(hi), 1e-9) * 1.25, s = sig(x), dp = scale === 100 ? 1 : 2;
+    const X = v => (150 + v / span * 140).toFixed(1), col = s ? T.accent : T.ink3;
+    return `<div class="cirow"><span>${label}</span><svg viewBox="0 0 300 22" preserveAspectRatio="none" role="img" aria-label="${label}: ${mu.toFixed(dp)}${unit}"><line x1="150" x2="150" y1="0" y2="22" stroke="${T.ink3}" stroke-width="1" stroke-dasharray="2 2"/><line x1="${X(lo)}" x2="${X(hi)}" y1="11" y2="11" stroke="${col}" stroke-width="3" stroke-linecap="round"/><circle cx="${X(mu)}" cy="11" r="5" fill="${col}"/></svg>
+      <span class="r">${mu > 0 ? "+" : ""}${mu.toFixed(dp)}${unit} <span>(${lo.toFixed(dp)} to ${hi.toFixed(dp)})</span></span></div>` };
+  const say = (x, what, unit, scale, better) => { if (!x) return ""; const v = Math.abs(x.mean * scale).toFixed(scale === 100 ? 1 : 2) + unit;
+    if (!sig(x)) return x.p !== undefined ? `${what}: no clear difference (p = ${x.p.toFixed(2)})` : `${what}: no clear difference (${x.wins} hours better, ${x.losses} worse)`;
+    return `${what}: ${(x.mean > 0) === better ? "better" : "worse"} by ${v}`; };
+  const tri = R2.triage, triM = Object.keys(tri), types = Object.keys(tri[triM[0]]);
+  const TN = { accident_alert: "Accident alert · 50 ms", signal_control: "Signal control · 100 ms", video_analytics: "Video analytics · 500 ms", daily_report: "Daily report · 5 s" };
+  const conv = R2.convergence, mean = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => Math.sqrt(a.reduce((x, y) => x + (y - mean(a)) ** 2, 0) / a.length);
+  const TU = R2.tuned || [], hasT = TU.includes("LLM-PPO · tuned reward");
+  const sp = R2.sparse || {}, spk = Object.keys(sp);
+  $("results").innerHTML = `
+  <div><h1>How the schedulers compare</h1><p class="lede">Every number here comes from days the agents never saw during training: the last 20% of the METR-LA recordings. Each scheduler handled the same ${H} one-hour replays per scenario, task for task. Learned agents are averaged over 5 independent training runs.</p></div>
+  <div class="cards">${cards.map(([v, l, c]) => `<div class="card"><div class="v">${v}</div><div class="l">${l}</div><div class="c">${c}</div></div>`).join("")}</div>
+  <section class="box"><h2>Share of tasks finished on time</h2><p class="sub">Out of ${(H * 600).toLocaleString()} tasks per scenario. Everyone does well at midday and at night; rush hour and the stadium surge separate them. DQN is the algorithm used by the closest earlier work (Wu et al. 2025).</p><div class="tbl"><table>
+    <tr><th>Scheduler</th>${scn.map(s => `<th>${s[1]}</th>`).join("")}<th>All</th></tr>
+    ${ORD.map(m => `<tr class="${m === ours ? "ours" : ""}"><td>${nm(m)}</td>${scn.map(s => `<td>${bar(R2.by_scenario[m][s[0]])}</td>`).join("")}<td>${pct(o[m].met)}</td></tr>`).join("")}</table></div></section>
+  <section class="box"><h2>How sure are we? Rush hour, hour by hour</h2><p class="sub">Each row compares LLM-PPO with another scheduler. The dot is the average difference and the bar its 95% confidence interval; blue bars stay clear of zero, so that difference is real, grey ones could be chance. Against Greedy we pair the same ${H} test hours. Against other learned agents we compare the 5 training runs of each, because how a run happens to train matters more than which hour it is tested on.</p>
+    <div class="ci">
+      ${ciRow("On time vs Greedy", P("met · " + G), " pts", 100)}
+      ${ciRow("Urgent tasks on time vs Greedy", P("urgent_met · " + G), " pts", 100)}
+      ${ciRow("Energy per task vs Greedy", P("energy · " + G), " J", 1)}
+      ${ciRow("Sent to a busy server vs Greedy", P("overload · " + G), " pts", 100)}
+      ${ciRow("On time vs DQN (5 runs each)", Q("met · rush · LLM-PPO (ours) vs DQN"), " pts", 100)}
+      ${ciRow("Energy vs DQN, all hours", Q("energy · all · LLM-PPO (ours) vs DQN"), " J", 1)}
+      ${ciRow("On time vs plain PPO (5 runs each)", Q("met · rush · LLM-PPO (ours) vs PPO (hand-crafted)"), " pts", 100)}
+      ${ciRow("Energy vs plain PPO, all hours", Q("energy · all · LLM-PPO (ours) vs PPO (hand-crafted)"), " J", 1)}
+      ${ciRow("Tuned LLM-PPO on time vs DQN", Q("met · rush · LLM-PPO · tuned reward vs DQN"), " pts", 100)}
+    </div>
+    <p class="note">In plain words. Against Greedy: ${say(P("met · " + G), "tasks on time", " pts", 100, true)}; ${say(P("urgent_met · " + G), "urgent tasks", " pts", 100, true)}; ${say(P("energy · " + G), "energy", " J", 1, false)}. Against DQN: ${say(Q("met · rush · LLM-PPO (ours) vs DQN"), "tasks on time", " pts", 100, true)}; ${say(Q("energy · all · LLM-PPO (ours) vs DQN"), "energy", " J", 1, false)}. Against plain PPO: ${say(Q("met · rush · LLM-PPO (ours) vs PPO (hand-crafted)"), "tasks on time", " pts", 100, true)}; ${say(Q("energy · all · LLM-PPO (ours) vs PPO (hand-crafted)"), "energy", " J", 1, false)}. With the tuned reward, ${say(Q("met · rush · LLM-PPO · tuned reward vs DQN"), "on time vs DQN", " pts", 100, true)}.</p></section>
+  <section class="box"><h2>Rush hour in detail</h2><p class="sub">Urgent tasks are accident alerts and signal control. The bar shows where tasks were sent: edge, fog, cloud.</p><div class="tbl"><table>
+    <tr><th>Scheduler</th><th>On time</th><th>Urgent on time</th><th>Energy</th><th>Busy server</th><th style="text-align:left">Edge · fog · cloud</th></tr>
+    ${ORD.map(m => `<tr class="${m === ours ? "ours" : ""}"><td>${nm(m)}</td><td>${pct(r[m].met)}</td><td>${pct(r[m].urgent_met)}</td><td>${r[m].energy.toFixed(2)} J</td><td>${pct(r[m].overload)}</td>
+      <td style="text-align:left"><span class="mix"><i style="width:${r[m].edge * 100}%;background:var(--ink2)"></i><i style="width:${r[m].fog * 100}%;background:var(--accent)"></i><i style="width:${r[m].cloud * 100}%;background:var(--t1)"></i></span> <span class="mono" style="color:var(--ink3)">${Math.round(r[m].edge * 100)} · ${Math.round(r[m].fog * 100)} · ${Math.round(r[m].cloud * 100)}</span></td></tr>`).join("")}</table></div></section>
+  <section class="box"><h2>The agents learned to triage</h2><p class="sub">Rush hour (10 test hours, first training run of each agent), by task type: share on time, with the average time in brackets. Nobody told the agents that alerts matter more. With the original reward they protect alerts and let 5-second reports wait; the tuned reward makes late reports more expensive.</p><div class="tbl"><table>
+    <tr><th>Task</th>${triM.map(m => `<th>${nm(m)}</th>`).join("")}</tr>
+    ${types.map(t => `<tr><td>${TN[t] || t}</td>${triM.map(m => `<td>${(tri[m][t].met * 100).toFixed(1)}% <span style="color:var(--ink3)">(${fmtMs(tri[m][t].mean_ms)})</span></td>`).join("")}</tr>`).join("")}</table></div></section>
+  ${hasT ? `<section class="box"><h2>Fixing the late-report problem</h2><p class="sub">The original reward charged the same flat penalty for any late task, so parking a report for 8 seconds cost no more than missing by 1 ms. The tuned reward makes a late task cost more the later it is.</p><div class="tbl"><table>
+    <tr><th>Agent</th><th>On time, all</th><th>On time, rush</th><th>Urgent on time, rush</th><th>Energy</th></tr>
+    ${TU.map(m => `<tr class="${m.includes("tuned") && m.startsWith("LLM") ? "ours" : ""}"><td>${nm(m)}</td><td>${pct(o[m].met)}</td><td>${pct(r[m].met)}</td><td>${pct(r[m].urgent_met)}</td><td>${o[m].energy.toFixed(2)} J</td></tr>`).join("")}</table></div>
+    <p class="note">Across the 5 training runs: ${say(Q("met · rush · LLM-PPO · tuned reward vs LLM-PPO (ours)"), "rush-hour on time vs the original LLM-PPO", " pts", 100, true)}; ${say(Q("met · rush · LLM-PPO · tuned reward vs DQN"), "vs DQN", " pts", 100, true)}. Against Greedy: ${say(P("met · tuned vs " + G), "tasks on time", " pts", 100, true)}; ${say(P("urgent_met · tuned vs " + G), "urgent tasks", " pts", 100, true)}.</p></section>` : ""}
+  <div class="two">
+    <section class="box"><h2>Does the LLM teacher speed up learning?</h2><p class="sub">Training episodes needed to reach 95% of the final on-time rate, normal per-task reward.</p><div class="tbl"><table>
+      <tr><th>Agent</th><th>Average</th><th>Each run</th></tr>${Object.keys(conv).map(k => `<tr><td>${nm(k)}</td><td>${mean(conv[k]).toFixed(0)} ± ${sd(conv[k]).toFixed(0)}</td><td class="mono">${conv[k].join(", ")}</td></tr>`).join("")}</table></div>
+      <p class="note">A head start of about 14 episodes, but with five runs each it could be chance (p = ${R2.convergence_p.toFixed(2)}).</p></section>
+    <section class="box"><h2>LLM answer cache</h2><p class="sub">How often a similar city state had already been scored, so the LLM did not need to be asked again.</p><div class="tbl"><table>
+      <tr><th>Detail per reading</th><th>Reused</th></tr>${Object.keys(R2.cache).sort((a, b) => a - b).map(b => `<tr><td>${b} levels${b === "10" ? " (original design)" : ""}</td><td>${bar(R2.cache[b])}</td></tr>`).join("")}</table></div></section>
+  </div>
+  ${spk.length ? `<section class="box"><h2>Testing the theory: sparse feedback</h2><p class="sub">Reward shaping is supposed to help most when the agent gets little feedback. Here the agent only learns how it did every 50 tasks (like a 5-minute service report). If the LLM teacher is useful, this is where it should show.</p><div class="tbl"><table>
+    <tr><th>Agent</th><th>Episodes to learn</th><th>On time, first 60 episodes</th><th>On time, end of training</th></tr>
+    ${spk.map(k => `<tr><td>${k.replace(" · sparse reward", "")}</td><td>${mean(sp[k].conv).toFixed(0)} ± ${sd(sp[k].conv).toFixed(0)}</td><td>${pct(sp[k].early)}</td><td>${pct(sp[k].final)}</td></tr>`).join("")}</table></div>
+    <p class="note" id="sparseNote"></p></section>` : ""}
+  <section class="box"><h2>Bigger city: 20 zones, 29 servers</h2><p class="sub">Same code with the 207 sensors split into 20 zones. One training run of 300,000 decisions.</p><div class="tbl"><table>
+    <tr><th>Scheduler</th><th>On time</th><th>Rush hour</th><th>Energy</th></tr>${Object.keys(R2.z20).map(m => `<tr class="${m === ours ? "ours" : ""}"><td>${nm(m)}</td><td>${pct(R2.z20[m].met)}</td><td>${pct(R2.z20[m].rush)}</td><td>${R2.z20[m].energy.toFixed(2)} J</td></tr>`).join("")}</table></div>
+    <p class="note">With eight fog nodes there is spare capacity almost everywhere, so Greedy reaches 100%. The agents' 29-way choice needs longer training before it catches up.</p></section>`;
+  if ($("sparseNote")) $("sparseNote").textContent = R2.sparse_note || "";
+}
+
+
+// How it works
+$("model").innerHTML = `
+  <div><h1>How Edge Dispatch works</h1><p class="lede">Every few milliseconds a camera, traffic signal or sensor somewhere in the city produces a computing task. Edge Dispatch decides where each one runs: on the small server in its own zone, on a bigger district fog node, or in a distant cloud data centre. A neural network trained with reinforcement learning makes that call.</p></div>
+  <section class="box"><h2>The decision</h2><dl class="mc">
+    <dt>What it picks</dt><dd>One of 8 servers for every task: Edge A–E (one per zone), Fog 1–2 (district nodes) or the cloud.</dd>
+    <dt>What it looks at</dt><dd>36 numbers: how busy each server is and how long its queue is, how heavy traffic is in each zone and whether it is rising, what kind of task this is and where it came from, and the time of day.</dd>
+    <dt>What it is rewarded for</dt><dd>Finishing tasks before their deadline, quickly, with little energy, and without piling work onto a server that is already over 90% busy.</dd>
+    <dt>The LLM teacher</dt><dd>During training, a language model reads a plain-English description of the city and rates it from −1 (in trouble) to +1 (healthy). The rating becomes a small bonus through potential-based shaping, which cannot change what the best strategy is. After training the agent decides on its own, with no LLM involved.</dd>
+    <dt>Compared against</dt><dd>Static rules (the fixed configuration commercial platforms use), round-robin, two greedy heuristics, plain PPO, and DQN, the algorithm behind the closest earlier work. DQN turned out to be the strongest scheduler on deadlines; LLM-PPO uses the least energy. See Results.</dd>
+    <dt>Training</dt><dd>200,000 decisions, about 333 simulated hours, in roughly 3 minutes on one laptop CPU core (Stable-Baselines3 PPO, two 64-unit layers each for actor and critic).</dd>
+  </dl></section>
+  <section class="box"><h2>Where the traffic comes from</h2><p class="sub" style="margin:0">METR-LA is a public dataset of 207 loop detectors on Los Angeles freeways that recorded speed every 5 minutes from March to June 2012. We group the sensors into 5 zones by location and turn speeds into a congestion level. Busier zones generate more tasks and leave less room on their own edge server. The agents train on the first 80% of the dates; everything on the Results tab uses the last 20%.</p></section>
+  <section class="box"><h2>How time works in the replay</h2><p class="sub" style="margin:0">Each replay covers one real hour of traffic. The 600 tasks in it arrive in a burst of about 6 seconds of simulated dispatching, while traffic conditions sweep through the hour. The big clock shows traffic time; the bar at the top of the map also shows how far into the dispatch burst you are. That is why queues are measured in milliseconds and seconds.</p></section>
+  <div class="two">
+    <section class="box"><h2>Task types</h2><div class="tbl"><table><tr><th>Task</th><th>Share</th><th>Deadline</th></tr><tr><td>Accident alert</td><td>25%</td><td>50 ms</td></tr><tr><td>Signal control</td><td>35%</td><td>100 ms</td></tr><tr><td>Video analytics</td><td>28%</td><td>500 ms</td></tr><tr><td>Daily report</td><td>12%</td><td>5 s</td></tr></table></div></section>
+    <section class="box"><h2>Servers</h2><div class="tbl"><table><tr><th>Tier</th><th>Round trip</th><th>Speed</th><th>Power</th></tr><tr><td>Edge × 5</td><td>2–12 ms</td><td>1×</td><td>12 W</td></tr><tr><td>Fog × 2</td><td>10–18 ms</td><td>2×</td><td>45 W</td></tr><tr><td>Cloud</td><td>100–140 ms</td><td>8×</td><td>150 W</td></tr></table></div></section>
+  </div>
+  <section class="box"><h2>What to keep in mind</h2><p class="sub" style="margin:0">
+    The long training runs used a rule-based stand-in for the LLM that applies the same rating rubric, because the training machine could not run Ollama; the real Llama 3 evaluator is built and can be tested on a laptop.
+    METR-LA has no labelled events, so the stadium hour adds a simulated crowd surge in Zone C on top of real Sunday traffic.
+    The map replays one trained agent on single hours. "Heaviest rush hour" is one of the hardest held-out rush hours, chosen to show behaviour under stress; "Typical rush hour" sits close to the median.
+    Servers, network delays and energy are simulated, not measured on hardware. Freeways without sensors are drawn from coarse open map data.</p></section>
+  <p class="note">VIP Group T5, Load Balancing in Fog–Cloud Systems: K Barath Kumar, Mahek Agrawal, Yash Maurya.</p>`;
+
+
+
+new ResizeObserver(() => fit(false)).observe(mapsEl);
+views.forEach(m => m.layers());
+fit(true); setHour(); readTheme(); toggle(false); requestAnimationFrame(loop);
+</script>
