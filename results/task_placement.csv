@@ -1,0 +1,6 @@
+method,edge_percent,fog_percent,cloud_percent
+Fixed rules,50,0,50
+Greedy,63,30,7
+DQN,19,62,18
+PPO,23,63,14
+LLM-PPO,26,61,13
